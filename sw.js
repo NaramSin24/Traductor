@@ -1,6 +1,6 @@
 // Service worker: deja la app abierta sin conexión (la traducción con IA sí necesita internet).
 // Estrategia "red primero": si hay conexión siempre se carga la versión más nueva; sin conexión, la guardada.
-const CACHE = "traductor-v9";
+const CACHE = "traductor-v10";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

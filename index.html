@@ -125,7 +125,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
 
 <header class="top">
   <div class="row between">
-    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v9</small></h1>
+    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v10</small></h1>
     <div class="row gap">
       <button id="btnTts" class="chip on">🔊 Voz</button>
       <button id="btnFace" class="chip">⇅ Cara a cara</button>
@@ -470,25 +470,30 @@ async function candidates(key, force){
 }
 const thinkLevel = m => /3\.8-flash$/.test(m) ? "low" : "minimal";
 
-async function gemini(parts, schema){
+async function gemini(parts, schema, opt){
+  opt = opt || {};
   const key = (S.set.apiKey || "").trim();
   if (!key) throw new E("nokey");
   let cands = await candidates(key, false), refreshed = false, last = new E("http");
+  if (opt.fast){ cands = cands.slice().sort((a, b) => (/lite/.test(b) ? 1 : 0) - (/lite/.test(a) ? 1 : 0)); }   // el «lite» responde antes
   for (let i = 0; i < cands.length; i++){
     const model = cands[i]; let think = true;
     for (let attempt = 0; attempt < 4; attempt++){
       const gc = { responseMimeType: "application/json", responseSchema: schema };
       if (think) gc.thinkingConfig = { thinkingLevel: thinkLevel(model) };
       let r;
+      const ac = new AbortController(), tmo = setTimeout(() => ac.abort(), opt.fast ? 12000 : 40000);
       try {
+        if (opt.diag) opt.diag(model, attempt);
         r = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
-          method: "POST",
+          method: "POST", signal: ac.signal,
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: sysPrompt() }] }, contents: [{ role: "user", parts }], generationConfig: gc })
         });
-      } catch { throw new E("network"); }
+      } catch (er){ clearTimeout(tmo); if (opt.fast && er && er.name === "AbortError"){ last = new E("busy"); break; } throw new E("network"); }
+      clearTimeout(tmo); if (opt.diag) opt.diag(model, attempt, r.status);
       if (r.status === 404){ last = new E("model", (await r.text().catch(() => "")).slice(0, 160)); break; }
-      if (r.status === 429 || r.status >= 500){ last = new E(r.status === 429 ? "quota" : "busy"); await sleep(700 * (attempt + 1)); continue; }
+      if (r.status === 429 || r.status >= 500){ last = new E(r.status === 429 ? "quota" : "busy"); if (opt.fast) break; await sleep(700 * (attempt + 1)); continue; }
       if (r.status === 401 || r.status === 403) throw new E("badkey");
       if (r.status === 400){
         const t = await r.text().catch(() => "");
@@ -943,7 +948,7 @@ function turnChunk(samples){
 function turnStatus(t){ if (L.active && useTurns()) setStatus(t, "on"); }
 async function drainTurns(){
   if (T.busy) return; T.busy = true;
-  try { while (T.queue.length && L.active){ await doTurn(T.queue.shift()); } } finally { T.busy = false; if (L.active) turnStatus("● Escuchando — habla cuando quieras"); }
+  try { while (T.queue.length && L.active){ await doTurn(T.queue.shift()); } } finally { T.busy = false; if (L.active) setTimeout(() => { if (!T.busy && !T.speaking && L.active) turnStatus("● Escuchando — habla cuando quieras"); }, 2500); }
 }
 function turnBubble(mine, es, fo){
   $("chatEmpty").classList.add("hidden");
@@ -960,7 +965,11 @@ async function doTurn(blob){
     `sourceLanguage (nombre del idioma hablado en español), sourceCode (ISO 639-1 del idioma hablado), translation (la traducción, en el alfabeto nativo del idioma de destino), ` +
     `targetCode (ISO 639-1 del idioma de destino), backTranslation ("").`;
   try {
-    const r = await gemini([{ inlineData: { mimeType: "audio/wav", data: await blobToB64(blob) } }, { text: task }], SCHEMA_TR);
+    let lm = "", ls = "";
+    const paint = () => turnStatus("⏳ Traduciendo… " + Math.round((performance.now() - t0) / 1000) + " s" + (lm ? " · " + lm.replace("gemini-", "") : "") + (ls ? " · " + ls : ""));
+    const diag = (m, a, st) => { if (m) lm = m; ls = st ? String(st) : ""; paint(); };
+    const tick = setInterval(paint, 1000);
+    let r; try { r = await gemini([{ inlineData: { mimeType: "audio/wav", data: await blobToB64(blob) } }, { text: task }], SCHEMA_TR, { fast: true, diag }); } finally { clearInterval(tick); }
     if (r.quality === "none" || !String(r.transcript || "").trim()) return;
     const src = baseCode(r.sourceCode || ""), tr = String(r.translation || "").trim();
     if (src === "es"){
@@ -972,8 +981,8 @@ async function doTurn(blob){
       turnBubble(false, tr, r.transcript.trim());
       speakQ(tr, "es");
     }
-    console.log("turno", Math.round(performance.now() - t0), "ms");
-  } catch (e){ toast(explain(e), true); if (e.code === "nokey" || e.code === "badkey") openSettings(); }
+    turnStatus("✔ Traducido en " + ((performance.now() - t0) / 1000).toFixed(1) + " s");
+  } catch (e){ turnStatus("✖ " + explain(e)); toast(explain(e), true); if (e.code === "nokey" || e.code === "badkey") openSettings(); }
 }
 
 async function startLive(){
