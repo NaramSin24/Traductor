@@ -762,7 +762,16 @@ function playPcm(b64){
   const buf = L.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
   for (let i = 0; i < n; i++){ let v = (bin.charCodeAt(2 * i + 1) << 8) | bin.charCodeAt(2 * i); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
   const src = L.ctx.createBufferSource(); src.buffer = buf; src.connect(L.ctx.destination);
-  const t = Math.max(L.ctx.currentTime + 0.03, L.nextT); src.start(t); L.nextT = t + buf.duration;
+  /* Colchón anti-cortes: al empezar a sonar se espera un poco para acumular audio; si aun así se corta, el colchón crece */
+  const now = L.ctx.currentTime;
+  if (L.lead == null) L.lead = 0.35;
+  let t;
+  if (L.nextT > now + 0.01) t = L.nextT;                       // sigue en cola: pegado al anterior, sin huecos
+  else {
+    if (L.lastEnd && now - L.lastEnd < 1.2 && L.lastEnd > 0) L.lead = Math.min(L.lead + 0.2, 1.0); // se quedó sin audio a mitad de frase
+    t = now + L.lead;
+  }
+  src.start(t); L.nextT = t + buf.duration; L.lastEnd = L.nextT;
   L.srcs.add(src); src.onended = () => L.srcs.delete(src);
   L.speakUntil = performance.now() + (L.nextT - L.ctx.currentTime) * 1000 + 350;
 }
@@ -877,7 +886,7 @@ async function startLive(){
     try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
     try { L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch { throw new E("mic"); }
-    L.active = true; L.retries = { in: 0, out: 0 }; L.nextT = 0; L.speakUntil = 0;
+    L.active = true; L.retries = { in: 0, out: 0 }; L.nextT = 0; L.speakUntil = 0; L.lead = 0.35; L.lastEnd = 0;
     await openSession("in", "es");
     const t = getTarget();
     if (t && t.code) await openSession("out", liveCode(t.code)).catch(e => toast(explain(e), true));
@@ -984,6 +993,7 @@ document.addEventListener("click", wake, { once: true });
 /* ---------- Arranque ---------- */
 buildLangSel(); renderPhrases(); renderHistory(); render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 if (!S.set.apiKey) setTimeout(() => toast("Para empezar, abre ⚙︎ y pega tu clave de API de Gemini."), 600);
 })();
 </script>
