@@ -255,6 +255,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
     <label class="chk"><input id="setPhones" type="checkbox"> Uso auriculares: no silenciar el micro mientras suena la traducción</label>
     <label class="chk"><input id="setBack" type="checkbox"> Mostrar «vuelta al español» en frases y texto (más lento)</label>
     <label class="chk"><input id="setIncoming" type="checkbox"> Leer en voz alta lo que dice la otra persona (frases y texto)</label>
+    <label class="chk"><input id="setTurns" type="checkbox"> Conversación por turnos (recomendado): detecta cuándo dejas de hablar y traduce en 2-5 s</label>
     <label class="chk"><input id="setVoiceApple" type="checkbox"> Voz del iPhone en la conversación en vivo (sin cortes; tarda un pelín más)</label>
     <label class="chk"><input id="setAwake" type="checkbox"> Mantener la pantalla encendida</label>
     <div class="row gap">
@@ -316,7 +317,7 @@ const DEFAULT_PHRASES = [
 const DEFAULT_SETTINGS = {
   apiKey: "", model: "", liveModel: "gemini-3.5-live-translate-preview",
   context: "Contexto: atención al público en Valencia (España). Tono educado, claro y directo.",
-  rate: 0.95, incoming: false, awake: true, back: false, phones: false, voiceApple: true
+  rate: 0.95, incoming: false, awake: true, back: false, phones: false, voiceApple: true, turns: true
 };
 const oldSet = LS.get("tt_settings_v2", {});
 const S = {
@@ -892,6 +893,7 @@ async function startCapture(){
   }
 }
 function sendChunk(samples){
+  if (useTurns()){ turnChunk(samples); return; }
   const paused = !S.set.phones && performance.now() < L.speakUntil;   // sin auriculares: no oír la propia traducción
   const i16 = new Int16Array(samples.length);
   if (!paused) for (let i = 0; i < samples.length; i++){ const v = Math.max(-1, Math.min(1, samples[i])); i16[i] = v < 0 ? v * 32768 : v * 32767; }
@@ -899,6 +901,79 @@ function sendChunk(samples){
   for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   const msg = JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: "audio/pcm;rate=16000" } } });
   for (const se of Object.values(L.sessions)) if (se && se.ready && se.ws.readyState === 1 && se.ws.bufferedAmount < 1e6) se.ws.send(msg);
+}
+
+
+/* =====================================================================
+   CONVERSACIÓN POR TURNOS: detecta el silencio, manda la frase a Gemini
+   (texto + idioma en una sola llamada) y la lee con la voz del iPhone.
+   ===================================================================== */
+const T = { speaking: false, buf: [], pre: [], silence: 0, voiced: 0, floor: 0.01, queue: [], busy: false };
+const useTurns = () => S.set.turns !== false;
+function wavFromFloat(f32){
+  const n = f32.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++){ const x = Math.max(-1, Math.min(1, f32[i])); v.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true); }
+  return new Blob([b], { type: "audio/wav" });
+}
+function turnChunk(samples){
+  if (performance.now() < L.speakUntil && !S.set.phones){ T.speaking = false; T.buf = []; T.pre = []; T.silence = 0; T.voiced = 0; return; }
+  let e = 0; for (let i = 0; i < samples.length; i++) e += samples[i] * samples[i];
+  const rms = Math.sqrt(e / samples.length), thr = Math.max(0.015, T.floor * 3);
+  const loud = rms > thr;
+  if (!loud && !T.speaking) T.floor = Math.min(0.03, T.floor * 0.95 + rms * 0.05);
+  const arr = Float32Array.from(samples);
+  if (!T.speaking){
+    T.pre.push(arr); if (T.pre.length > 3) T.pre.shift();
+    if (loud){ T.speaking = true; T.buf = T.pre.slice(); T.pre = []; T.silence = 0; T.voiced = 1; turnStatus("● Te escucho…"); }
+    return;
+  }
+  T.buf.push(arr);
+  if (loud){ T.silence = 0; T.voiced++; } else T.silence++;
+  if ((T.silence >= 8 && T.voiced >= 3) || T.buf.length >= 150 || (T.silence >= 8 && T.voiced < 3)){
+    const ok = T.voiced >= 3, all = T.buf; T.speaking = false; T.buf = []; T.silence = 0; T.voiced = 0;
+    if (ok){
+      const len = all.reduce((a, c) => a + c.length, 0), f = new Float32Array(len); let o = 0; for (const c of all){ f.set(c, o); o += c.length; }
+      T.queue.push(wavFromFloat(f)); turnStatus("⏳ Traduciendo…"); drainTurns();
+    } else turnStatus("● Escuchando — habla cuando quieras");
+  }
+}
+function turnStatus(t){ if (L.active && useTurns()) setStatus(t, "on"); }
+async function drainTurns(){
+  if (T.busy) return; T.busy = true;
+  try { while (T.queue.length && L.active){ await doTurn(T.queue.shift()); } } finally { T.busy = false; if (L.active) turnStatus("● Escuchando — habla cuando quieras"); }
+}
+function turnBubble(mine, es, fo){
+  $("chatEmpty").classList.add("hidden");
+  const el = h("div", "bub " + (mine ? "me" : "ot")), p = h("div", "bp"), sd = h("div", "bs"); p.dir = "auto"; sd.dir = "auto";
+  p.textContent = es; sd.textContent = fo ? "🌐 " + fo : ""; el.append(p, sd); $("chat").appendChild(el); scrollChat();
+  $("faceMy").textContent = es; $("faceOt").textContent = fo; $("faceBadge").textContent = S.conv ? S.conv.name : "Otra persona";
+}
+async function doTurn(blob){
+  const t0 = performance.now(), tg = getTarget();
+  const known = tg ? `El idioma de la otra persona es «${tg.name}»${tg.code ? ` (código ${tg.code})` : ""}.` : "El idioma de la otra persona aún no se conoce.";
+  const task = `TAREA: el audio es una frase en una conversación entre un agente que habla español y otra persona. ${known} ` +
+    `Detecta qué idioma se habla. Si es español: tradúcelo al idioma de la otra persona (si no se conoce, deja translation vacío). ` +
+    `Si es otro idioma: tradúcelo al español de España. Devuelve JSON con: quality ("clear", "unclear" o "none" si no hay voz), transcript (transcripción literal en su idioma y alfabeto), ` +
+    `sourceLanguage (nombre del idioma hablado en español), sourceCode (ISO 639-1 del idioma hablado), translation (la traducción, en el alfabeto nativo del idioma de destino), ` +
+    `targetCode (ISO 639-1 del idioma de destino), backTranslation ("").`;
+  try {
+    const r = await gemini([{ inlineData: { mimeType: "audio/wav", data: await blobToB64(blob) } }, { text: task }], SCHEMA_TR);
+    if (r.quality === "none" || !String(r.transcript || "").trim()) return;
+    const src = baseCode(r.sourceCode || ""), tr = String(r.translation || "").trim();
+    if (src === "es"){
+      if (!tr){ toast("Aún no sé el idioma de la otra persona: que hable primero o elígelo arriba.", true); return; }
+      turnBubble(true, r.transcript.trim(), tr);
+      speakQ(tr, (tg && tg.code) || r.targetCode);
+    } else {
+      if ($("langSel").value === "auto" && src) setConversation(src, r.sourceLanguage || src, true);
+      turnBubble(false, tr, r.transcript.trim());
+      speakQ(tr, "es");
+    }
+    console.log("turno", Math.round(performance.now() - t0), "ms");
+  } catch (e){ toast(explain(e), true); if (e.code === "nokey" || e.code === "badkey") openSettings(); }
 }
 
 async function startLive(){
@@ -915,12 +990,15 @@ async function startLive(){
     try { L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch { throw new E("mic"); }
     L.active = true; L.retries = { in: 0, out: 0 }; L.nextT = 0; L.speakUntil = 0; L.lead = 0.35; L.lastEnd = 0;
-    await openSession("in", "es");
-    const t = getTarget();
-    if (t && t.code) await openSession("out", liveCode(t.code)).catch(e => toast(explain(e), true));
+    T.speaking = false; T.buf = []; T.pre = []; T.queue = []; T.silence = 0; T.voiced = 0; T.floor = 0.01;
+    if (!useTurns()){
+      await openSession("in", "es");
+      const t = getTarget();
+      if (t && t.code) await openSession("out", liveCode(t.code)).catch(e => toast(explain(e), true));
+    }
     await startCapture();
     $("btnLive").textContent = "⏹ Parar conversación"; $("btnLive").classList.add("rec"); document.body.classList.add("live");
-    L.statusT = setInterval(updateStatus, 300); updateStatus(); wake();
+    if (!useTurns()){ L.statusT = setInterval(updateStatus, 300); updateStatus(); } else turnStatus("● Escuchando — habla cuando quieras"); wake();
   } catch (e){
     stopLive(); setStatus(explain(e), "err"); toast(explain(e), true);
     if (e.code === "nokey" || e.code === "badkey") openSettings();
@@ -947,18 +1025,18 @@ function openSettings(){
   $("setKey").value = S.set.apiKey; $("setModel").value = S.set.model; $("setLiveModel").value = S.set.liveModel; $("setCtx").value = S.set.context;
   $("setRate").value = S.set.rate; $("rateVal").textContent = S.set.rate;
   $("setPhones").checked = !!S.set.phones; $("setBack").checked = !!S.set.back;
-  $("setIncoming").checked = !!S.set.incoming; $("setAwake").checked = !!S.set.awake; $("setVoiceApple").checked = S.set.voiceApple !== false;
+  $("setIncoming").checked = !!S.set.incoming; $("setAwake").checked = !!S.set.awake; $("setVoiceApple").checked = S.set.voiceApple !== false; $("setTurns").checked = S.set.turns !== false;
   $("settings").classList.remove("hidden");
 }
 function readSettings(){
   S.set = { apiKey: $("setKey").value.trim(), model: $("setModel").value.trim(), liveModel: $("setLiveModel").value.trim() || DEFAULT_SETTINGS.liveModel,
     context: $("setCtx").value.trim(), rate: parseFloat($("setRate").value) || 0.95,
-    phones: $("setPhones").checked, back: $("setBack").checked, incoming: $("setIncoming").checked, awake: $("setAwake").checked, voiceApple: $("setVoiceApple").checked };
+    phones: $("setPhones").checked, back: $("setBack").checked, incoming: $("setIncoming").checked, awake: $("setAwake").checked, voiceApple: $("setVoiceApple").checked, turns: $("setTurns").checked };
 }
 $("setRate").oninput = () => $("rateVal").textContent = $("setRate").value;
 /* Autoguardado: la clave y los ajustes se guardan al escribir y al cerrar, aunque no se pulse «Guardar» */
 function autoSave(){ readSettings(); LS.set(K_SET, S.set); }
-["setKey","setModel","setLiveModel","setCtx","setRate","setPhones","setBack","setIncoming","setAwake","setVoiceApple"].forEach(id => { const el = $(id); el.addEventListener("input", autoSave); el.addEventListener("change", autoSave); });
+["setKey","setModel","setLiveModel","setCtx","setRate","setPhones","setBack","setIncoming","setAwake","setVoiceApple","setTurns"].forEach(id => { const el = $(id); el.addEventListener("input", autoSave); el.addEventListener("change", autoSave); });
 $("setClose").onclick = () => { autoSave(); $("settings").classList.add("hidden"); };
 $("setSave").onclick = () => { readSettings(); LS.set(K_SET, S.set); LS.del(K_MODEL); $("settings").classList.add("hidden"); toast("Ajustes guardados."); wake(); };
 $("setTest").onclick = async () => {
