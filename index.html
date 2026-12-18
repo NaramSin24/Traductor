@@ -125,7 +125,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
 
 <header class="top">
   <div class="row between">
-    <h1>Traductor</h1>
+    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v9</small></h1>
     <div class="row gap">
       <button id="btnTts" class="chip on">🔊 Voz</button>
       <button id="btnFace" class="chip">⇅ Cara a cara</button>
@@ -235,7 +235,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
 
 <div id="settings" class="overlay hidden">
   <div class="sheet">
-    <div class="row between"><h2>Ajustes</h2> <span class="hint" style="font-weight:400">versión 8 · por turnos</span><button id="setClose">✕</button></div>
+    <div class="row between"><h2>Ajustes</h2> <button id="setClose">✕</button></div>
     <label>Clave de API de Gemini
       <input id="setKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
     </label>
@@ -1101,7 +1101,11 @@ document.addEventListener("click", wake, { once: true });
 
 /* ---------- Arranque ---------- */
 buildLangSel(); renderPhrases(); renderHistory(); render();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator){
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !L.active) location.reload(); });   // versión nueva: recarga sola
+  navigator.serviceWorker.register("sw.js").then(r => { try { r.update(); } catch {} }).catch(() => {});
+}
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
 if (!S.set.apiKey) setTimeout(() => toast("Para empezar, abre ⚙︎ y pega tu clave de API de Gemini."), 600);
 })();
