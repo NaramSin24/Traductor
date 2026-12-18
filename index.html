@@ -928,7 +928,10 @@ function readSettings(){
     phones: $("setPhones").checked, back: $("setBack").checked, incoming: $("setIncoming").checked, awake: $("setAwake").checked };
 }
 $("setRate").oninput = () => $("rateVal").textContent = $("setRate").value;
-$("setClose").onclick = () => $("settings").classList.add("hidden");
+/* Autoguardado: la clave y los ajustes se guardan al escribir y al cerrar, aunque no se pulse «Guardar» */
+function autoSave(){ readSettings(); LS.set(K_SET, S.set); }
+["setKey","setModel","setLiveModel","setCtx","setRate","setPhones","setBack","setIncoming","setAwake"].forEach(id => { const el = $(id); el.addEventListener("input", autoSave); el.addEventListener("change", autoSave); });
+$("setClose").onclick = () => { autoSave(); $("settings").classList.add("hidden"); };
 $("setSave").onclick = () => { readSettings(); LS.set(K_SET, S.set); LS.del(K_MODEL); $("settings").classList.add("hidden"); toast("Ajustes guardados."); wake(); };
 $("setTest").onclick = async () => {
   readSettings(); LS.del(K_MODEL); loading(true, "Probando clave…");
