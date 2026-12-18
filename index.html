@@ -15,13 +15,15 @@
 <style>
 :root{--bg:#0b1220;--card:#111a2e;--card2:#16213a;--line:#223052;--txt:#e8edf7;--mute:#8b97b3;--blue:#2563eb;--green:#059669;--amber:#f59e0b;--red:#e11d48}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overscroll-behavior-y:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overscroll-behavior-y:none;-webkit-text-size-adjust:100%}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 button,select,input,textarea{font:inherit;color:inherit;touch-action:manipulation}
 button{cursor:pointer;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600}
 button:active{transform:scale(.96)}
 button:disabled{opacity:.4}
-input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:15px;width:100%}
+/* 16px mínimo: si no, Safari del iPhone hace zoom al tocar el campo y deja la página desajustada */
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
+input[type=range],input[type=checkbox]{padding:0}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);outline-offset:0}
 .hidden{display:none!important}
 .row{display:flex;align-items:center}.between{justify-content:space-between}.gap{gap:8px}.ml-auto{margin-left:auto}
@@ -35,8 +37,29 @@ h1{font-size:17px;margin:0;font-weight:800}
 .badge{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:#1e3a8a55;color:#93c5fd;align-self:flex-start}
 select.flash{animation:flash .5s 3}
 @keyframes flash{50%{box-shadow:0 0 0 4px var(--amber)}}
+.tabs{display:flex;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--line);flex-shrink:0}
+.tabs button{flex:1;background:transparent;color:var(--mute)}
+.tabs button.act{background:var(--card2);color:#fff}
 
-main#normalView{flex:1;display:flex;flex-direction:column;min-height:0;max-width:560px;width:100%;margin:0 auto}
+main{flex:1;display:flex;flex-direction:column;min-height:0;max-width:560px;width:100%;margin:0 auto}
+
+/* Conversación en vivo */
+#liveStatus{padding:8px 14px;font-size:13px;font-weight:700;color:var(--mute);flex-shrink:0}
+#liveStatus.on{color:#6ee7b7}
+#liveStatus.err{color:#fda4af}
+.chat{flex:1;overflow-y:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.empty{margin:auto;text-align:center;color:var(--mute);font-size:14px;line-height:1.5;padding:0 18px}
+.bub{max-width:90%;padding:10px 13px;border-radius:18px;user-select:text;-webkit-user-select:text}
+.bub.me{align-self:flex-end;background:#1e3a8a;border-bottom-right-radius:6px}
+.bub.ot{align-self:flex-start;background:#064e3b;border-bottom-left-radius:6px}
+.bub.live{opacity:.8}
+.bp{font-size:18px;font-weight:700;line-height:1.3;word-break:break-word}
+.bs{font-size:14px;color:#cfe0ff;margin-top:5px;line-height:1.35;word-break:break-word}
+.liveBar{padding:10px 12px max(env(safe-area-inset-bottom),10px);background:#0e1730;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.bigbtn{width:100%;padding:16px;border-radius:20px;font-size:17px;font-weight:800;background:var(--blue);border:0;color:#fff;box-shadow:0 6px 18px #2563eb44}
+.bigbtn.rec{background:var(--red);animation:pulse 1.4s infinite}
+
+/* Modo clásico */
 .card{margin:10px 12px 0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px;flex-shrink:0}
 .out{font-size:22px;font-weight:800;line-height:1.3;word-break:break-word;user-select:text;-webkit-user-select:text;max-height:28dvh;overflow-y:auto}
 .orig{font-size:12px;color:var(--mute);border-top:1px solid var(--line);padding-top:6px;user-select:text;-webkit-user-select:text}
@@ -46,9 +69,6 @@ main#normalView{flex:1;display:flex;flex-direction:column;min-height:0;max-width
 @keyframes sp{to{transform:rotate(360deg)}}
 form.inline{display:flex;gap:8px;padding:10px 12px 0}
 form.inline button{background:var(--blue);border-color:#60a5fa;white-space:nowrap}
-.tabs{display:flex;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--line);flex-shrink:0}
-.tabs button{flex:1;background:transparent;color:var(--mute)}
-.tabs button.act{background:var(--card2);color:#fff}
 .pane{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px;min-height:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ph{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 24px 10px 10px;text-align:left;font-size:12px;line-height:1.3;font-weight:600;min-height:52px}
@@ -104,10 +124,31 @@ footer.mics{padding:10px 12px max(env(safe-area-inset-bottom),10px);background:#
   <div id="convBadge" class="badge hidden"></div>
 </header>
 
-<main id="normalView">
+<nav class="tabs" id="mainTabs">
+  <button id="navLive" class="act">🗣 Conversación</button>
+  <button id="navClassic">⚡ Frases y texto</button>
+</nav>
+
+<!-- ============ CONVERSACIÓN EN VIVO ============ -->
+<main id="liveView">
+  <div id="liveStatus">Pulsa «Empezar» y hablad con normalidad: se traduce solo.</div>
+  <div id="chat" class="chat">
+    <div id="chatEmpty" class="empty">Aquí aparecerá la conversación.<br>Tú hablas en español; la otra persona, en su idioma.<br>No hace falta pulsar nada más.</div>
+  </div>
+  <div class="liveBar">
+    <button id="btnLive" class="bigbtn">🎙 Empezar conversación</button>
+    <div class="row gap">
+      <button id="btnLiveShow" style="flex:1">⛶ Mostrar lo último</button>
+      <button id="btnLiveClear" style="flex:1">Borrar conversación</button>
+    </div>
+  </div>
+</main>
+
+<!-- ============ FRASES Y TEXTO (por turnos) ============ -->
+<main id="normalView" class="hidden">
   <section class="card">
     <div class="row between"><span id="dirLabel" class="small mute">Listo para traducir</span><span id="qBadge" class="warn hidden"></span></div>
-    <div id="outMain" class="out" dir="auto">Pulsa un micrófono, escribe o elige una frase.</div>
+    <div id="outMain" class="out" dir="auto">Escribe, elige una frase o usa un micrófono.</div>
     <div id="outOrig" class="orig hidden" dir="auto"></div>
     <div id="outBack" class="orig hidden"></div>
     <div class="row between">
@@ -148,11 +189,12 @@ footer.mics{padding:10px 12px max(env(safe-area-inset-bottom),10px);background:#
   </div>
 </main>
 
-<footer class="mics" id="micBar">
+<footer class="mics hidden" id="micBar">
   <button id="micEs" class="mic blue"><span class="ico">🎙</span><b>Hablar español</b><small>Yo → otra persona</small></button>
   <button id="micOt" class="mic green"><span class="ico">👂</span><b>Escuchar</b><small>Otra persona → yo</small></button>
 </footer>
 
+<!-- ============ CARA A CARA ============ -->
 <section id="faceView" class="hidden">
   <div class="half top">
     <div class="row between">
@@ -182,16 +224,21 @@ footer.mics{padding:10px 12px max(env(safe-area-inset-bottom),10px);background:#
       <input id="setKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
     </label>
     <p class="hint">Se guarda solo en este móvil. Se obtiene en aistudio.google.com/apikey. No la pegues dentro del código ni la subas a GitHub.</p>
-    <label>Modelo
-      <input id="setModel" autocapitalize="off" spellcheck="false">
+    <label>Modelo para frases y texto (vacío = automático)
+      <input id="setModel" autocapitalize="off" spellcheck="false" placeholder="automático">
+    </label>
+    <label>Modelo de conversación en vivo
+      <input id="setLiveModel" autocapitalize="off" spellcheck="false">
     </label>
     <label>Contexto de trabajo (opcional)
       <textarea id="setCtx" rows="3" placeholder="Ej.: términos locales, tono, abreviaturas…"></textarea>
     </label>
-    <label>Velocidad de la voz: <span id="rateVal"></span>
+    <label>Velocidad de la voz (frases y texto): <span id="rateVal"></span>
       <input id="setRate" type="range" min="0.6" max="1.2" step="0.05">
     </label>
-    <label class="chk"><input id="setIncoming" type="checkbox"> Leer en voz alta lo que dice la otra persona</label>
+    <label class="chk"><input id="setPhones" type="checkbox"> Uso auriculares: no silenciar el micro mientras suena la traducción</label>
+    <label class="chk"><input id="setBack" type="checkbox"> Mostrar «vuelta al español» en frases y texto (más lento)</label>
+    <label class="chk"><input id="setIncoming" type="checkbox"> Leer en voz alta lo que dice la otra persona (frases y texto)</label>
     <label class="chk"><input id="setAwake" type="checkbox"> Mantener la pantalla encendida</label>
     <div class="row gap">
       <button id="setTest" style="flex:1">Probar clave</button>
@@ -201,8 +248,9 @@ footer.mics{padding:10px 12px max(env(safe-area-inset-bottom),10px);background:#
       <button id="setClearCache" style="flex:1">Borrar frases preparadas</button>
       <button id="setReset" style="flex:1;color:#fda4af">Restaurar frases</button>
     </div>
-    <p class="hint"><b>Privacidad:</b> el audio y el texto se envían a Google (Gemini) para traducirlos. Según los términos de Google, en el nivel gratuito pueden usarse para mejorar sus productos; con facturación activada no. No lo uses con datos personales sin la autorización que corresponda en tu trabajo. El historial no se guarda: vive solo mientras la app está abierta.</p>
-    <p class="hint"><b>Límites:</b> una IA puede equivocarse, sobre todo con dialectos, ruido o nombres propios. Para trámites con validez legal (derechos, declaraciones, actas) no sustituye a un intérprete oficial. Revisa siempre la «vuelta al español».</p>
+    <p class="hint"><b>Privacidad:</b> el audio y el texto se envían a Google (Gemini) para traducirlos; en la conversación en vivo el audio se envía de forma continua mientras está activa. Según los términos de Google, en el nivel gratuito pueden usarse para mejorar sus productos; con facturación activada no. No lo uses con datos personales sin la autorización que corresponda en tu trabajo. Nada se guarda: la conversación vive solo mientras la app está abierta.</p>
+    <p class="hint"><b>Límites:</b> una IA puede equivocarse, sobre todo con dialectos, ruido o nombres propios. Para trámites con validez legal (derechos, declaraciones, actas) no sustituye a un intérprete oficial.</p>
+    <p class="hint"><b>Si la voz suena baja en el iPhone</b> mientras el micrófono está activo, usa auriculares o el altavoz con más volumen.</p>
     <p class="hint"><b>Instalar en iPhone:</b> abre la página en Safari → Compartir → «Añadir a pantalla de inicio».</p>
   </div>
 </div>
@@ -215,18 +263,25 @@ footer.mics{padding:10px 12px max(env(safe-area-inset-bottom),10px);background:#
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 class E extends Error { constructor(code, msg){ super(msg || code); this.code = code; } }
+const API = "https://generativelanguage.googleapis.com/v1beta";
 
-/* ---------- Idiomas ---------- */
+/* ---------- Idiomas (c = código, n = nombre, b = voz del móvil, lc = código para Live Translate) ---------- */
 const LANGS = [
   ["en","Inglés","en-GB"],["fr","Francés","fr-FR"],["ar","Árabe","ar-SA"],["ro","Rumano","ro-RO"],
-  ["zh","Chino","zh-CN"],["ru","Ruso","ru-RU"],["uk","Ucraniano","uk-UA"],["ca","Valenciano / catalán","ca-ES"],
-  ["pt","Portugués","pt-PT"],["it","Italiano","it-IT"],["de","Alemán","de-DE"],["bg","Búlgaro","bg-BG"],
+  ["zh","Chino","zh-CN","zh-Hans"],["ru","Ruso","ru-RU"],["uk","Ucraniano","uk-UA"],["ca","Valenciano / catalán","ca-ES"],
+  ["pt","Portugués","pt-PT","pt-PT"],["it","Italiano","it-IT"],["de","Alemán","de-DE"],["bg","Búlgaro","bg-BG"],
   ["pl","Polaco","pl-PL"],["ur","Urdu","ur-PK"],["hi","Hindi","hi-IN"],["bn","Bengalí","bn-BD"],
   ["tr","Turco","tr-TR"],["fa","Persa (farsi)","fa-IR"],["sq","Albanés","sq-AL"],["nl","Neerlandés","nl-NL"],
   ["ja","Japonés","ja-JP"],["ko","Coreano","ko-KR"]
-].map(([c,n,b]) => ({c,n,b}));
+].map(([c,n,b,lc]) => ({c,n,b,lc: lc || c}));
 const baseCode = c => String(c || "").toLowerCase().split(/[-_]/)[0];
 const bcpFor = c => (LANGS.find(l => l.c === baseCode(c)) || {}).b || (c || "en");
+const liveCode = c => (LANGS.find(l => l.c === baseCode(c)) || {}).lc || baseCode(c);
+function langName(code){
+  const l = LANGS.find(x => x.c === baseCode(code)); if (l) return l.n;
+  try { const n = new Intl.DisplayNames(["es"], { type: "language" }).of(baseCode(code)); if (n) return n.charAt(0).toUpperCase() + n.slice(1); } catch {}
+  return String(code || "").toUpperCase();
+}
 
 /* ---------- Almacenamiento ---------- */
 const LS = {
@@ -234,7 +289,7 @@ const LS = {
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k){ try { localStorage.removeItem(k); } catch {} }
 };
-const K_SET = "tt_settings_v2", K_PH = "tt_phrases_v2", K_CACHE = "tt_cache_v2";
+const K_SET = "tt_settings_v3", K_PH = "tt_phrases_v2", K_CACHE = "tt_cache_v2", K_MODEL = "tt_model_v3";
 const DEFAULT_PHRASES = [
   "Un momento, por favor.","¿Entiende lo que le digo?","¿Puede enseñarme su documento de identidad?",
   "Espere aquí, por favor.","¿Está usted herido? ¿Necesita una ambulancia?","Soy agente de la Policía Local.",
@@ -242,16 +297,16 @@ const DEFAULT_PHRASES = [
   "Firme aquí, por favor.","No se preocupe, estamos aquí para ayudarle.","Gracias por su colaboración."
 ];
 const DEFAULT_SETTINGS = {
-  apiKey: "", model: "gemini-flash-latest",
+  apiKey: "", model: "", liveModel: "gemini-3.5-live-translate-preview",
   context: "Contexto: atención al público en Valencia (España). Tono educado, claro y directo.",
-  rate: 0.95, incoming: false, awake: true
+  rate: 0.95, incoming: false, awake: true, back: false, phones: false
 };
-
+const oldSet = LS.get("tt_settings_v2", {});
 const S = {
-  set: Object.assign({}, DEFAULT_SETTINGS, LS.get(K_SET, {})),
+  set: Object.assign({}, DEFAULT_SETTINGS, { apiKey: oldSet.apiKey || "", context: oldSet.context ?? DEFAULT_SETTINGS.context }, LS.get(K_SET, {})),
   phrases: LS.get(K_PH, null) || DEFAULT_PHRASES.slice(),
   cache: LS.get(K_CACHE, {}),
-  tts: true, face: false, busy: false, rec: null,
+  tts: true, face: false, nav: "live", busy: false, rec: null,
   conv: null, last: null, history: [], faceSize: 34, flip: false
 };
 
@@ -259,12 +314,22 @@ const S = {
 let toastT;
 function toast(msg, err){
   const t = $("toast"); t.textContent = msg; t.className = err ? "err" : "";
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hidden"), err ? 5500 : 3200);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hidden"), err ? 6000 : 3200);
 }
 function loading(on, txt){ $("loading").classList.toggle("hidden", !on); if (txt) $("loadTxt").textContent = txt; }
 function h(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function render(){
+  const live = S.nav === "live";
+  $("mainTabs").classList.toggle("hidden", S.face);
+  $("liveView").classList.toggle("hidden", S.face || !live);
+  $("normalView").classList.toggle("hidden", S.face || live);
+  $("micBar").classList.toggle("hidden", S.face || live);
+  $("faceView").classList.toggle("hidden", !S.face);
+  $("navLive").classList.toggle("act", live); $("navClassic").classList.toggle("act", !live);
+  $("btnFace").classList.toggle("blue", S.face);
+}
 
-/* ---------- Voz (TTS) ---------- */
+/* ---------- Voz del móvil (TTS) para frases y texto ---------- */
 let ttsUnlocked = false;
 function unlockTTS(){
   if (ttsUnlocked || !("speechSynthesis" in window)) return;
@@ -288,13 +353,11 @@ function speak(text, code){
     speechSynthesis.speak(u);
   } catch { toast("No se pudo reproducir el audio.", true); }
 }
-if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => {};
 
 /* ---------- Idioma de destino ---------- */
 function buildLangSel(){
   const sel = $("langSel"); const cur = sel.value; sel.innerHTML = "";
-  const auto = new Option(S.conv ? `Automático · ${S.conv.name}` : "Automático (el que hable la otra persona)", "auto");
-  sel.add(auto);
+  sel.add(new Option(S.conv ? `Automático · ${S.conv.name}` : "Automático (el que hable la otra persona)", "auto"));
   LANGS.forEach(l => sel.add(new Option(l.n, l.c)));
   sel.add(new Option("Otro idioma…", "other"));
   sel.value = cur || "auto";
@@ -306,14 +369,14 @@ function getTarget(){
   const l = LANGS.find(x => x.c === v); return { code: l.c, name: l.n };
 }
 function needTarget(){
-  toast("Elige el idioma, o pulsa «Escuchar» y deja que hable primero la otra persona.");
+  toast("Elige el idioma, o deja que hable primero la otra persona.");
   const s = $("langSel"); s.classList.remove("flash"); void s.offsetWidth; s.classList.add("flash"); s.focus();
 }
-function setConversation(code, name){
+function setConversation(code, name, keepSelect){
   S.conv = { code: baseCode(code), name };
   const b = $("convBadge"); b.textContent = "🗣 Conversación en: " + name; b.classList.remove("hidden");
   const sel = $("langSel"), known = LANGS.find(l => l.c === S.conv.code);
-  if (sel.value !== "auto"){
+  if (sel.value !== "auto" && !keepSelect){
     if (known){ sel.value = known.c; $("langOther").classList.add("hidden"); }
     else { sel.value = "other"; $("langOther").value = name; $("langOther").classList.remove("hidden"); }
   }
@@ -321,7 +384,7 @@ function setConversation(code, name){
   refreshPrep();
 }
 
-/* ---------- Gemini ---------- */
+/* ---------- Gemini (texto y audio por turnos) ---------- */
 const SCHEMA_TR = { type: "OBJECT", properties: {
   quality: { type: "STRING" }, transcript: { type: "STRING" }, sourceLanguage: { type: "STRING" },
   sourceCode: { type: "STRING" }, translation: { type: "STRING" }, targetCode: { type: "STRING" },
@@ -337,34 +400,57 @@ function sysPrompt(){
     "Frases claras y educadas; si el hablante insulta o amenaza, traduce fielmente. " +
     "Si algo no se entiende, escribe [inaudible] en vez de inventar. " + (S.set.context || "");
 }
-function parseJson(t){
-  t = String(t).trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  return JSON.parse(t);
+function parseJson(t){ return JSON.parse(String(t).trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim()); }
+
+/* Modelos: se piden a Google los disponibles con esta clave y se elige el más rápido adecuado */
+async function listModels(key){
+  let r; try { r = await fetch(`${API}/models?pageSize=200`, { headers: { "x-goog-api-key": key } }); } catch { throw new E("network"); }
+  if (r.status === 400 || r.status === 401 || r.status === 403) throw new E("badkey");
+  if (!r.ok) throw new E("http" + r.status);
+  const j = await r.json();
+  return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => String(m.name).replace(/^models\//, ""));
 }
+function rankModels(names){
+  const prefs = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3-flash-preview"];
+  const out = prefs.filter(p => names.includes(p));
+  const ver = n => parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)-flash/) || [0, 0])[1]);
+  const extra = names.filter(n => /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(n) && !out.includes(n)).sort((a, b) => ver(b) - ver(a));
+  return [...out, ...extra];
+}
+async function candidates(key, force){
+  if (S.set.model) return [S.set.model];
+  const c = LS.get(K_MODEL, null);
+  if (!force && c && c.list && c.list.length && Date.now() - c.t < 864e5) return c.list;
+  const list = rankModels(await listModels(key));
+  if (!list.length) throw new E("model", "tu clave no tiene ningún modelo Flash disponible");
+  LS.set(K_MODEL, { t: Date.now(), list }); return list;
+}
+const thinkLevel = m => /3\.8-flash$/.test(m) ? "low" : "minimal";
+
 async function gemini(parts, schema){
   const key = (S.set.apiKey || "").trim();
   if (!key) throw new E("nokey");
-  const models = [...new Set([S.set.model || "gemini-flash-latest", "gemini-flash-latest", "gemini-2.5-flash"])];
-  let last = new E("http");
-  for (const model of models){
-    for (let attempt = 0; attempt < 3; attempt++){
+  let cands = await candidates(key, false), refreshed = false, last = new E("http");
+  for (let i = 0; i < cands.length; i++){
+    const model = cands[i]; let think = true;
+    for (let attempt = 0; attempt < 4; attempt++){
+      const gc = { responseMimeType: "application/json", responseSchema: schema };
+      if (think) gc.thinkingConfig = { thinkingLevel: thinkLevel(model) };
       let r;
       try {
-        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        r = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: sysPrompt() }] },
-            contents: [{ role: "user", parts }],
-            generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: schema }
-          })
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: sysPrompt() }] }, contents: [{ role: "user", parts }], generationConfig: gc })
         });
       } catch { throw new E("network"); }
-      if (r.status === 404){ last = new E("model"); break; }
-      if (r.status === 429 || r.status >= 500){ last = new E(r.status === 429 ? "quota" : "busy"); await sleep(800 * (attempt + 1)); continue; }
-      if (r.status === 400 || r.status === 401 || r.status === 403){
+      if (r.status === 404){ last = new E("model", (await r.text().catch(() => "")).slice(0, 160)); break; }
+      if (r.status === 429 || r.status >= 500){ last = new E(r.status === 429 ? "quota" : "busy"); await sleep(700 * (attempt + 1)); continue; }
+      if (r.status === 401 || r.status === 403) throw new E("badkey");
+      if (r.status === 400){
         const t = await r.text().catch(() => "");
-        if (/API key|API_KEY|permission|PERMISSION/i.test(t) || r.status !== 400) throw new E("badkey");
+        if (/API key|API_KEY/i.test(t)) throw new E("badkey");
+        if (think){ think = false; continue; }          // este modelo no admite thinkingConfig: reintentar sin él
         throw new E("http400", t.slice(0, 200));
       }
       if (!r.ok) throw new E("http" + r.status);
@@ -373,6 +459,7 @@ async function gemini(parts, schema){
       if (!txt) throw new E("empty");
       try { return parseJson(txt); } catch { throw new E("empty"); }
     }
+    if (i === cands.length - 1 && !S.set.model && !refreshed){ refreshed = true; cands = await candidates(key, true); i = -1; }
   }
   throw last;
 }
@@ -383,13 +470,16 @@ function explain(e){
     case "network": return "Sin conexión. Las frases ya preparadas siguen funcionando.";
     case "quota": return "Límite de uso de Gemini alcanzado. Espera un minuto e inténtalo de nuevo.";
     case "busy": return "El servicio de traducción está saturado. Reintenta en unos segundos.";
-    case "model": return "Modelo no disponible. Cambia el nombre del modelo en Ajustes.";
+    case "model": return "No hay modelo disponible con tu clave" + (e.message && e.message !== "model" ? " (" + e.message + ")" : "") + ". Prueba a vaciar el campo «Modelo» en Ajustes.";
     case "empty": return "La IA no devolvió una respuesta utilizable. Repite la frase.";
+    case "wsclose": return "La conversación en vivo se cerró (" + e.message + "). Puede que tu clave o plan no tenga acceso a Live Translate. Usa «Frases y texto».";
+    case "wstimeout": return "No se pudo conectar con la conversación en vivo. Revisa la conexión.";
+    case "mic": return "Permiso de micrófono denegado. Actívalo en Ajustes del iPhone → Safari → Micrófono.";
     default: return "No se pudo traducir (" + e.code + "). Reintenta o escribe la frase.";
   }
 }
 
-/* ---------- Audio: grabar y convertir a WAV 16 kHz ---------- */
+/* ---------- Audio por turnos: grabar y convertir a WAV 16 kHz ---------- */
 function pickMime(){
   if (!window.MediaRecorder) return "";
   return ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(m => MediaRecorder.isTypeSupported(m)) || "";
@@ -420,6 +510,7 @@ function blobToB64(blob){
 }
 
 async function startRec(dir, btn){
+  if (L.active){ toast("Para antes la conversación en vivo."); return; }
   if (S.rec){ stopRec(false); return; }
   if (S.busy) return;
   if (dir === "es" && !getTarget()) return needTarget();
@@ -428,7 +519,7 @@ async function startRec(dir, btn){
   unlockTTS(); try { speechSynthesis.cancel(); } catch {}
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-  catch { toast("Permiso de micrófono denegado. Actívalo en Ajustes del iPhone → Safari → Micrófono.", true); return; }
+  catch { toast(explain(new E("mic")), true); return; }
   const mime = pickMime();
   let mr; try { mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
   catch { stream.getTracks().forEach(t => t.stop()); toast("No se pudo iniciar la grabación.", true); return; }
@@ -460,7 +551,7 @@ async function startRec(dir, btn){
     if (t < 500){ rec.floor = Math.max(rec.floor, Math.min(rms, 0.05)); return; }
     const thr = Math.min(0.06, Math.max(0.02, rec.floor * 2.5));
     if (rms > thr){ rec.speech = true; rec.lastVoice = now; }
-    if (rec.speech && now - rec.lastVoice > 1500) stopRec(false);
+    if (rec.speech && now - rec.lastVoice > 1000) stopRec(false);
     else if (!rec.speech && t > 9000) stopRec(true);
     else if (t > 25000) stopRec(false);
   }, 100);
@@ -471,7 +562,7 @@ function stopRec(noSpeech){
   if (r.mr.state !== "inactive") r.mr.stop();
 }
 
-/* ---------- Traducción ---------- */
+/* ---------- Traducción por turnos ---------- */
 const ckey = (t, p) => (t.code || t.name.toLowerCase()) + "|" + p;
 
 async function run(dir, input){
@@ -488,12 +579,13 @@ async function run(dir, input){
       parts.push({ inlineData: { mimeType: mime.split(";")[0], data: await blobToB64(blob) } });
     }
     const src = input.audio ? "El audio adjunto contiene" : "El texto entre <texto></texto> contiene";
+    const back = S.set.back && dir === "es";
     let task;
     if (dir === "es"){
       task = `TAREA: ${src} una frase del agente en español. Tradúcela al idioma «${target.name}»${target.code ? ` (código ${target.code})` : ""}. ` +
         `Devuelve JSON con: quality ("clear" si se entiende bien, "unclear" si hay dudas, "none" si no hay voz), transcript (la frase en español tal como se dijo), ` +
         `sourceLanguage ("Español"), sourceCode ("es"), translation (la traducción, en el alfabeto nativo del idioma), targetCode (código ISO 639-1 del idioma de destino), ` +
-        `backTranslation (tu traducción vertida de nuevo al español de forma literal, para que el agente la verifique).`;
+        (back ? `backTranslation (tu traducción vertida de nuevo al español de forma literal, para que el agente la verifique).` : `backTranslation ("").`);
     } else {
       task = `TAREA: ${src} lo que dice otra persona en un idioma desconocido. Detecta el idioma y tradúcelo al español de España. ` +
         `Devuelve JSON con: quality ("clear", "unclear" o "none" si no hay voz), transcript (transcripción literal en el idioma original y su alfabeto), ` +
@@ -580,13 +672,13 @@ async function prepare(){
     const r = await gemini([{ text: `Traduce al idioma «${t.name}» cada frase del array JSON (están en español). Devuelve {"translations":[...]} con el mismo orden y la misma longitud, sin añadir nada más.\n<texto>${JSON.stringify(missing)}</texto>` }], SCHEMA_BATCH);
     if (!Array.isArray(r.translations) || r.translations.length !== missing.length) throw new E("empty");
     const code = t.code || "";
-    missing.forEach((p, i) => { const v = { t: String(r.translations[i]).trim(), b: "", c: code || baseCode(t.name) }; S.cache[ckey(t, p)] = v; });
+    missing.forEach((p, i) => { S.cache[ckey(t, p)] = { t: String(r.translations[i]).trim(), b: "", c: code || baseCode(t.name) }; });
     LS.set(K_CACHE, S.cache); renderPhrases(); toast("Frases preparadas en " + t.name + ".");
   } catch (e){ toast(explain(e), true); }
   finally { S.busy = false; loading(false); }
 }
 
-/* ---------- Historial ---------- */
+/* ---------- Historial (frases y texto) ---------- */
 function addHistory(dir, tr, orig, lang){
   S.history.unshift({ dir, tr, orig, lang, code: dir === "es" ? (S.last?.code || "en") : "es", time: new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) });
   if (S.history.length > 50) S.history.pop();
@@ -606,24 +698,215 @@ function renderHistory(){
   });
 }
 
+/* =====================================================================
+   CONVERSACIÓN EN VIVO (Gemini Live Translate, voz a voz en streaming)
+   Dos sesiones reciben el mismo micrófono:
+     "in"  → traduce TODO lo que no sea español al español
+     "out" → traduce el español al idioma de la otra persona
+   Con echoTargetLanguage=false cada una calla si oye ya su idioma de destino,
+   así no hay que indicar quién habla.
+   ===================================================================== */
+const LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+const L = { active: false, ctx: null, stream: null, node: null, sessions: {}, srcs: new Set(), nextT: 0, speakUntil: 0, retries: { in: 0, out: 0 }, lastOut: "", statusT: null };
+
+function setStatus(txt, cls){ const s = $("liveStatus"); s.textContent = txt; s.className = cls || ""; }
+function scrollChat(){ const c = $("chat"); c.scrollTop = c.scrollHeight; }
+
+function bubbleFor(se){
+  if (se.bubble) return se.bubble;
+  $("chatEmpty").classList.add("hidden");
+  const el = h("div", "bub live " + (se.role === "out" ? "me" : "ot"));
+  const p = h("div", "bp"), s = h("div", "bs"); p.dir = "auto"; s.dir = "auto";
+  el.append(p, s); $("chat").appendChild(el);
+  se.bubble = { el, p, s }; return se.bubble;
+}
+function paintLive(se){
+  const b = bubbleFor(se), mine = se.role === "out";
+  const es = (mine ? se.inText : se.outText).trim(), fo = (mine ? se.outText : se.inText).trim();
+  b.p.textContent = es || "…"; b.s.textContent = fo ? "🌐 " + fo : "";
+  $("faceMy").textContent = es; $("faceOt").textContent = fo;
+  $("faceBadge").textContent = S.conv ? S.conv.name : "Otra persona";
+  scrollChat();
+}
+function commit(se){
+  clearTimeout(se.timer);
+  if (se.outText.trim() || se.gotAudio){
+    if (se.bubble){ paintLive(se); se.bubble.el.classList.remove("live"); }
+    if (se.role === "out" && se.outText.trim()) L.lastOut = se.outText.trim();
+    const other = L.sessions[se.role === "in" ? "out" : "in"];
+    if (other && !other.outText.trim()){ other.inText = ""; other.inLang = ""; }
+  }
+  se.inText = ""; se.outText = ""; se.gotAudio = false; se.bubble = null;
+}
+function schedCommit(se, ms){ clearTimeout(se.timer); se.timer = setTimeout(() => commit(se), ms); }
+
+function playPcm(b64){
+  if (!L.ctx) return;
+  const bin = atob(b64), n = bin.length >> 1;
+  const buf = L.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++){ let v = (bin.charCodeAt(2 * i + 1) << 8) | bin.charCodeAt(2 * i); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  const src = L.ctx.createBufferSource(); src.buffer = buf; src.connect(L.ctx.destination);
+  const t = Math.max(L.ctx.currentTime + 0.03, L.nextT); src.start(t); L.nextT = t + buf.duration;
+  L.srcs.add(src); src.onended = () => L.srcs.delete(src);
+  L.speakUntil = performance.now() + (L.nextT - L.ctx.currentTime) * 1000 + 350;
+}
+function stopPlayback(){ L.srcs.forEach(s => { try { s.stop(); } catch {} }); L.srcs.clear(); if (L.ctx) L.nextT = L.ctx.currentTime; L.speakUntil = 0; }
+
+function liveDetected(code){
+  code = baseCode(code);
+  if (!code || code === "es" || $("langSel").value !== "auto") return;
+  if (S.conv && S.conv.code === code) return;
+  setConversation(code, langName(code), true); ensureOut();
+}
+async function handleMsg(se, m){
+  if (m.goAway) se.goAway = true;
+  const sc = m.serverContent; if (!sc) return;
+  if (sc.inputTranscription){ const t = sc.inputTranscription; if (t.text) se.inText += t.text; if (t.languageCode) se.inLang = t.languageCode; }
+  if (sc.outputTranscription && sc.outputTranscription.text) se.outText += sc.outputTranscription.text;
+  const parts = sc.modelTurn?.parts || [];
+  for (const p of parts) if (p.inlineData?.data){ se.gotAudio = true; if (S.tts) playPcm(p.inlineData.data); }
+  if (sc.interrupted) stopPlayback();
+  if (se.outText.trim() || se.gotAudio){
+    if (se.role === "in" && se.inLang) liveDetected(se.inLang);
+    paintLive(se); schedCommit(se, 2200);
+  }
+  if (sc.turnComplete) schedCommit(se, 500);
+}
+
+function openSession(role, target){
+  return new Promise((resolve, reject) => {
+    const old = L.sessions[role]; if (old) closeSession(old);
+    const key = (S.set.apiKey || "").trim();
+    let ws; try { ws = new WebSocket(`${LIVE_URL}?key=${encodeURIComponent(key)}`); } catch { return reject(new E("wsclose", "no se pudo abrir")); }
+    const se = { role, target, ws, ready: false, inText: "", outText: "", inLang: "", gotAudio: false, bubble: null, timer: null, closed: false, goAway: false };
+    L.sessions[role] = se;
+    let settled = false; let to;
+    const done = (fn, v) => { if (!settled){ settled = true; clearTimeout(to); fn(v); } };
+    to = setTimeout(() => { done(reject, new E("wstimeout")); try { ws.close(); } catch {} }, 9000);
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: "models/" + (S.set.liveModel || DEFAULT_SETTINGS.liveModel),
+      generationConfig: { responseModalities: ["AUDIO"], inputAudioTranscription: {}, outputAudioTranscription: {},
+        translationConfig: { targetLanguageCode: target, echoTargetLanguage: false } } } }));
+    ws.onmessage = async ev => {
+      let t = ev.data;
+      if (typeof t !== "string"){ try { t = t instanceof Blob ? await t.text() : new TextDecoder().decode(t); } catch { return; } }
+      let m; try { m = JSON.parse(t); } catch { return; }
+      if ("setupComplete" in m){ se.ready = true; L.retries[role] = 0; done(resolve, se); return; }
+      if (m.error && !settled){ done(reject, new E("wsclose", String(m.error.message || m.error).slice(0, 120))); return; }
+      handleMsg(se, m);
+    };
+    ws.onerror = () => {};
+    ws.onclose = ev => {
+      se.closed = true; se.ready = false;
+      if (!settled){ done(reject, new E("wsclose", `${ev.code}${ev.reason ? " " + ev.reason : ""}`)); return; }
+      if (L.active && L.sessions[role] === se) sessionLost(se, ev);
+    };
+  });
+}
+function closeSession(se){ se.closed = true; clearTimeout(se.timer); try { se.ws.onclose = null; se.ws.close(); } catch {} if (L.sessions[se.role] === se) delete L.sessions[se.role]; }
+function sessionLost(se, ev){
+  if (!L.active) return;
+  if (L.retries[se.role] >= 3){ stopLive(); setStatus("Se perdió la conexión. Pulsa «Empezar» para reanudar.", "err"); toast("Se perdió la conexión en vivo (" + ev.code + (ev.reason ? " " + ev.reason : "") + ").", true); return; }
+  L.retries[se.role]++;
+  setTimeout(() => { if (L.active) openSession(se.role, se.target).catch(() => sessionLost(se, ev)); }, 600);
+}
+function ensureOut(){
+  const t = getTarget(); if (!L.active || !t) return;
+  if (!t.code){ toast("Ese idioma no está disponible en la conversación en vivo. Usa «Frases y texto».", true); return; }
+  const lc = liveCode(t.code), cur = L.sessions.out;
+  if (cur && cur.target === lc && !cur.closed) return;
+  openSession("out", lc).catch(e => toast(explain(e), true));
+}
+
+async function startCapture(){
+  const ctx = L.ctx, src = ctx.createMediaStreamSource(L.stream);
+  const ratio = ctx.sampleRate / 16000; let acc = 0, cnt = 0, phase = 0; const out = [];
+  const onFrames = f => {
+    for (let i = 0; i < f.length; i++){
+      acc += f[i]; cnt++; phase++;
+      if (phase >= ratio){ out.push(acc / cnt); acc = 0; cnt = 0; phase -= ratio; if (out.length >= 1600) sendChunk(out.splice(0, 1600)); }
+    }
+  };
+  const mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination);
+  try {
+    const code = 'class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("cap",P)';
+    const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+    await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    const node = new AudioWorkletNode(ctx, "cap"); node.port.onmessage = e => onFrames(e.data);
+    src.connect(node); node.connect(mute); L.node = node;
+  } catch {
+    const sp = ctx.createScriptProcessor(2048, 1, 1); sp.onaudioprocess = e => onFrames(e.inputBuffer.getChannelData(0));
+    src.connect(sp); sp.connect(mute); L.node = sp;
+  }
+}
+function sendChunk(samples){
+  const paused = !S.set.phones && performance.now() < L.speakUntil;   // sin auriculares: no oír la propia traducción
+  const i16 = new Int16Array(samples.length);
+  if (!paused) for (let i = 0; i < samples.length; i++){ const v = Math.max(-1, Math.min(1, samples[i])); i16[i] = v < 0 ? v * 32768 : v * 32767; }
+  const u8 = new Uint8Array(i16.buffer); let bin = "";
+  for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  const msg = JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: "audio/pcm;rate=16000" } } });
+  for (const se of Object.values(L.sessions)) if (se && se.ready && se.ws.readyState === 1 && se.ws.bufferedAmount < 1e6) se.ws.send(msg);
+}
+
+async function startLive(){
+  if (L.active){ stopLive(); return; }
+  if (S.rec) stopRec(false);
+  if (!(S.set.apiKey || "").trim()){ openSettings(); toast("Pega primero tu clave de API de Gemini.", true); return; }
+  if (!navigator.mediaDevices?.getUserMedia){ toast("Este navegador no puede usar el micrófono.", true); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  $("btnLive").disabled = true; setStatus("Conectando…");
+  try {
+    L.ctx = new AC(); L.ctx.resume && L.ctx.resume();
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
+    try { L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch { throw new E("mic"); }
+    L.active = true; L.retries = { in: 0, out: 0 }; L.nextT = 0; L.speakUntil = 0;
+    await openSession("in", "es");
+    const t = getTarget();
+    if (t && t.code) await openSession("out", liveCode(t.code)).catch(e => toast(explain(e), true));
+    await startCapture();
+    $("btnLive").textContent = "⏹ Parar conversación"; $("btnLive").classList.add("rec");
+    L.statusT = setInterval(updateStatus, 300); updateStatus(); wake();
+  } catch (e){
+    stopLive(); setStatus(explain(e), "err"); toast(explain(e), true);
+    if (e.code === "nokey" || e.code === "badkey") openSettings();
+  } finally { $("btnLive").disabled = false; }
+}
+function updateStatus(){
+  if (!L.active) return;
+  const t = getTarget(), talking = performance.now() < L.speakUntil;
+  if (talking) setStatus("🔊 Traduciendo…", "on");
+  else setStatus(t ? "● Escuchando — habla cuando quieras" : "● Escuchando — habla la otra persona primero o elige su idioma", "on");
+}
+function stopLive(){
+  L.active = false; clearInterval(L.statusT);
+  Object.values(L.sessions).forEach(se => { commit(se); closeSession(se); }); L.sessions = {};
+  try { L.node && L.node.disconnect(); } catch {} L.node = null;
+  if (L.stream){ L.stream.getTracks().forEach(t => t.stop()); L.stream = null; }
+  stopPlayback(); if (L.ctx){ try { L.ctx.close(); } catch {} L.ctx = null; }
+  $("btnLive").textContent = "🎙 Empezar conversación"; $("btnLive").classList.remove("rec");
+  if (!$("liveStatus").classList.contains("err")) setStatus("Conversación parada. Pulsa «Empezar» para continuar.");
+}
+
 /* ---------- Ajustes ---------- */
 function openSettings(){
-  $("setKey").value = S.set.apiKey; $("setModel").value = S.set.model; $("setCtx").value = S.set.context;
+  $("setKey").value = S.set.apiKey; $("setModel").value = S.set.model; $("setLiveModel").value = S.set.liveModel; $("setCtx").value = S.set.context;
   $("setRate").value = S.set.rate; $("rateVal").textContent = S.set.rate;
+  $("setPhones").checked = !!S.set.phones; $("setBack").checked = !!S.set.back;
   $("setIncoming").checked = !!S.set.incoming; $("setAwake").checked = !!S.set.awake;
   $("settings").classList.remove("hidden");
 }
 function readSettings(){
-  S.set = { apiKey: $("setKey").value.trim(), model: $("setModel").value.trim() || DEFAULT_SETTINGS.model,
+  S.set = { apiKey: $("setKey").value.trim(), model: $("setModel").value.trim(), liveModel: $("setLiveModel").value.trim() || DEFAULT_SETTINGS.liveModel,
     context: $("setCtx").value.trim(), rate: parseFloat($("setRate").value) || 0.95,
-    incoming: $("setIncoming").checked, awake: $("setAwake").checked };
+    phones: $("setPhones").checked, back: $("setBack").checked, incoming: $("setIncoming").checked, awake: $("setAwake").checked };
 }
 $("setRate").oninput = () => $("rateVal").textContent = $("setRate").value;
 $("setClose").onclick = () => $("settings").classList.add("hidden");
-$("setSave").onclick = () => { readSettings(); LS.set(K_SET, S.set); $("settings").classList.add("hidden"); toast("Ajustes guardados."); wake(); };
+$("setSave").onclick = () => { readSettings(); LS.set(K_SET, S.set); LS.del(K_MODEL); $("settings").classList.add("hidden"); toast("Ajustes guardados."); wake(); };
 $("setTest").onclick = async () => {
-  readSettings(); loading(true, "Probando clave…");
-  try { await gemini([{ text: 'Devuelve {"ok":true}' }], SCHEMA_OK); toast("✔ La clave funciona."); LS.set(K_SET, S.set); }
+  readSettings(); LS.del(K_MODEL); loading(true, "Probando clave…");
+  try { await gemini([{ text: 'Devuelve {"ok":true}' }], SCHEMA_OK); const c = LS.get(K_MODEL, null); toast("✔ La clave funciona" + (c && c.list ? " (modelo: " + c.list[0] + ")" : "") + "."); LS.set(K_SET, S.set); }
   catch (e){ toast(explain(e), true); } finally { loading(false); }
 };
 $("setClearCache").onclick = () => { S.cache = {}; LS.del(K_CACHE); renderPhrases(); toast("Frases preparadas borradas."); };
@@ -635,19 +918,25 @@ async function wake(){
   try { if (S.set.awake && "wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.onrelease = () => lock = null; }
         else if (!S.set.awake && lock) { await lock.release(); lock = null; } } catch {}
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); else if (S.rec) { S.rec.cancelled = true; stopRec(false); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible"){
+    wake();
+    if (L.active && (!L.stream || L.stream.getAudioTracks().every(t => t.readyState !== "live"))){ stopLive(); toast("La conversación se pausó al salir de la app. Pulsa «Empezar»."); }
+  } else if (S.rec){ S.rec.cancelled = true; stopRec(false); }
+});
+window.addEventListener("pagehide", () => { if (L.active) stopLive(); });
 
 /* ---------- Eventos ---------- */
-$("langSel").onchange = () => { $("langOther").classList.toggle("hidden", $("langSel").value !== "other"); renderPhrases(); };
+$("langSel").onchange = () => { $("langOther").classList.toggle("hidden", $("langSel").value !== "other"); renderPhrases(); if (L.active) ensureOut(); };
 $("langOther").oninput = () => refreshPrep();
 $("langOther").onchange = () => renderPhrases();
-$("btnTts").onclick = () => { S.tts = !S.tts; $("btnTts").classList.toggle("on", S.tts); $("btnTts").textContent = S.tts ? "🔊 Voz" : "🔇 Mudo"; if (!S.tts) try { speechSynthesis.cancel(); } catch {} };
-$("btnFace").onclick = () => {
-  S.face = !S.face;
-  $("normalView").classList.toggle("hidden", S.face); $("micBar").classList.toggle("hidden", S.face);
-  $("faceView").classList.toggle("hidden", !S.face); $("btnFace").classList.toggle("blue", S.face);
-};
+$("btnTts").onclick = () => { S.tts = !S.tts; $("btnTts").classList.toggle("on", S.tts); $("btnTts").textContent = S.tts ? "🔊 Voz" : "🔇 Mudo"; if (!S.tts){ try { speechSynthesis.cancel(); } catch {} stopPlayback(); } };
+$("btnFace").onclick = () => { S.face = !S.face; render(); };
+$("navLive").onclick = () => { S.nav = "live"; render(); };
+$("navClassic").onclick = () => { S.nav = "classic"; render(); };
 $("btnSettings").onclick = openSettings;
+$("btnLive").onclick = startLive;
+$("btnLiveClear").onclick = () => { $("chat").querySelectorAll(".bub").forEach(b => b.remove()); $("chatEmpty").classList.remove("hidden"); L.lastOut = ""; toast("Conversación borrada."); };
 $("textForm").onsubmit = e => { e.preventDefault(); const v = $("textIn").value.trim(); if (!v) return; unlockTTS(); run("es", { text: v }); $("textIn").value = ""; $("textIn").blur(); };
 $("addForm").onsubmit = e => { e.preventDefault(); const v = $("newPh").value.trim(); if (!v) return; S.phrases.push(v); LS.set(K_PH, S.phrases); $("newPh").value = ""; renderPhrases(); };
 $("btnPrep").onclick = prepare;
@@ -661,19 +950,22 @@ $("btnCopy").onclick = async () => {
   catch { const t = document.createElement("textarea"); t.value = S.last.text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); toast("Copiado."); } catch { toast("No se pudo copiar.", true); } t.remove(); }
 };
 function fit(el, text){ const n = text.length; el.style.fontSize = (n < 25 ? 64 : n < 60 ? 48 : n < 120 ? 36 : n < 220 ? 28 : 22) + "px"; }
-$("btnShow").onclick = () => { if (!S.last) return; const f = $("fullText"); f.textContent = S.last.text; fit(f, S.last.text); f.style.transform = S.flip ? "rotate(180deg)" : ""; $("full").classList.remove("hidden"); };
+function showFull(text){ const f = $("fullText"); f.textContent = text; fit(f, text); f.style.transform = S.flip ? "rotate(180deg)" : ""; $("full").classList.remove("hidden"); }
+$("btnShow").onclick = () => { if (S.last) showFull(S.last.text); };
+$("btnLiveShow").onclick = () => { if (L.lastOut) showFull(L.lastOut); else toast("Todavía no hay nada que mostrar a la otra persona."); };
 $("fullClose").onclick = () => $("full").classList.add("hidden");
 $("fullFlip").onclick = () => { S.flip = !S.flip; $("fullText").style.transform = S.flip ? "rotate(180deg)" : ""; };
 $("micEs").onclick = () => startRec("es", $("micEs"));
 $("micOt").onclick = () => startRec("other", $("micOt"));
-$("faceMicEs").onclick = () => startRec("es", $("faceMicEs"));
-$("faceMicOt").onclick = () => startRec("other", $("faceMicOt"));
+const faceMic = dir => (btn) => () => S.nav === "live" ? startLive() : startRec(dir, btn);
+$("faceMicEs").onclick = faceMic("es")($("faceMicEs"));
+$("faceMicOt").onclick = faceMic("other")($("faceMicOt"));
 const setFace = d => { S.faceSize = Math.max(18, Math.min(72, S.faceSize + d)); $("faceOt").style.fontSize = $("faceMy").style.fontSize = S.faceSize + "px"; };
 $("fontMinus").onclick = () => setFace(-4); $("fontPlus").onclick = () => setFace(4);
 document.addEventListener("click", wake, { once: true });
 
 /* ---------- Arranque ---------- */
-buildLangSel(); renderPhrases(); renderHistory();
+buildLangSel(); renderPhrases(); renderHistory(); render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (!S.set.apiKey) setTimeout(() => toast("Para empezar, abre ⚙︎ y pega tu clave de API de Gemini."), 600);
 })();
