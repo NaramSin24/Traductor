@@ -783,9 +783,10 @@ function openSession(role, target){
     let settled = false; let to;
     const done = (fn, v) => { if (!settled){ settled = true; clearTimeout(to); fn(v); } };
     to = setTimeout(() => { done(reject, new E("wstimeout")); try { ws.close(); } catch {} }, 9000);
+    // Las transcripciones van en "setup" (no dentro de generationConfig); translationConfig sí va dentro de generationConfig.
     ws.onopen = () => ws.send(JSON.stringify({ setup: { model: "models/" + (S.set.liveModel || DEFAULT_SETTINGS.liveModel),
-      generationConfig: { responseModalities: ["AUDIO"], inputAudioTranscription: {}, outputAudioTranscription: {},
-        translationConfig: { targetLanguageCode: target, echoTargetLanguage: false } } } }));
+      generationConfig: { responseModalities: ["AUDIO"], translationConfig: { targetLanguageCode: target, echoTargetLanguage: false } },
+      inputAudioTranscription: {}, outputAudioTranscription: {} } }));
     ws.onmessage = async ev => {
       let t = ev.data;
       if (typeof t !== "string"){ try { t = t instanceof Blob ? await t.text() : new TextDecoder().decode(t); } catch { return; } }
