@@ -125,7 +125,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
 
 <header class="top">
   <div class="row between">
-    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v11</small></h1>
+    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v12</small></h1>
     <div class="row gap">
       <button id="btnTts" class="chip on">🔊 Voz</button>
       <button id="btnFace" class="chip">⇅ Cara a cara</button>
@@ -381,7 +381,7 @@ function speakQ(text, code){
     u.lang = bcpFor(code); u.rate = Math.min(1.1, (S.set.rate || 0.95) + 0.1);
     const v = pickVoice(code); if (v) u.voice = v;
     ttsPending++;
-    const est = Math.min(25000, text.length * 85 + 1500);
+    const est = Math.min(25000, text.length * 85 + 1500); T.wasSpeaking = true;
     u.onstart = () => { L.speakUntil = Math.max(L.speakUntil, performance.now() + est); };
     const fin = () => { ttsPending = Math.max(0, ttsPending - 1); if (!ttsPending) L.speakUntil = performance.now() + 400; };
     L.speakUntil = Math.max(L.speakUntil, performance.now() + est);
@@ -879,7 +879,7 @@ function ensureOut(){
 }
 
 async function startCapture(){
-  const ctx = L.ctx, src = ctx.createMediaStreamSource(L.stream);
+  const ctx = L.ctx, src = ctx.createMediaStreamSource(L.stream); L.src = src;
   const ratio = ctx.sampleRate / 16000; let acc = 0, cnt = 0, phase = 0; const out = [];
   const onFrames = f => {
     for (let i = 0; i < f.length; i++){
@@ -926,6 +926,7 @@ function wavFromFloat(f32){
   return new Blob([b], { type: "audio/wav" });
 }
 function turnChunk(samples){
+  T.lastFrame = performance.now();
   if (ttsPending && performance.now() > L.speakUntil){ ttsPending = 0; }   // seguro: si iOS no avisa del final, no quedarse sordo
   if (ttsPending && !(("speechSynthesis" in window) && speechSynthesis.speaking) && performance.now() > L.speakUntil - 1500){ ttsPending = 0; L.speakUntil = performance.now(); }
   if (performance.now() < L.speakUntil && !S.set.phones){ T.speaking = false; T.buf = []; T.pre = []; T.silence = 0; T.voiced = 0; return; }
@@ -948,6 +949,27 @@ function turnChunk(samples){
       T.queue.push(wavFromFloat(f)); turnStatus("⏳ Traduciendo…"); drainTurns();
     } else turnStatus("● Escuchando — habla cuando quieras");
   }
+}
+/* iOS suele cortar el micrófono cuando el móvil habla (speechSynthesis): se vuelve a abrir tras cada voz o si deja de llegar audio */
+async function reviveMic(){
+  if (!L.active || L.reviving || !useTurns()) return; L.reviving = true;
+  try {
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
+    const ns = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const old = L.stream, oldSrc = L.src; L.stream = ns;
+    if (L.ctx && L.ctx.state !== "running") { try { await L.ctx.resume(); } catch {} }
+    if (L.ctx && L.node){ const src = L.ctx.createMediaStreamSource(ns); src.connect(L.node); L.src = src; }
+    try { oldSrc && oldSrc.disconnect(); } catch {}
+    old && old.getTracks().forEach(t => t.stop());
+    T.lastFrame = performance.now();
+  } catch {} finally { L.reviving = false; }
+}
+function micWatch(){
+  if (!L.active || !useTurns()) return;
+  const now = performance.now(), tr = L.stream && L.stream.getAudioTracks()[0];
+  const dead = !tr || tr.readyState !== "live" || tr.muted || (T.lastFrame && now - T.lastFrame > 1500);
+  if (T.wasSpeaking && now > L.speakUntil + 300 && !ttsPending){ T.wasSpeaking = false; reviveMic(); return; }
+  if (dead && now > L.speakUntil + 300 && !T.speaking) reviveMic();
 }
 function turnStatus(t){ if (L.active && useTurns()) setStatus(t, "on"); }
 async function drainTurns(){
@@ -1011,7 +1033,7 @@ async function startLive(){
     }
     await startCapture();
     $("btnLive").textContent = "⏹ Parar conversación"; $("btnLive").classList.add("rec"); document.body.classList.add("live");
-    if (!useTurns()){ L.statusT = setInterval(updateStatus, 300); updateStatus(); } else turnStatus("● Escuchando — habla cuando quieras"); wake();
+    if (!useTurns()){ L.statusT = setInterval(updateStatus, 300); updateStatus(); } else { turnStatus("● Escuchando — habla cuando quieras"); T.micT = setInterval(micWatch, 700); } wake();
   } catch (e){
     stopLive(); setStatus(explain(e), "err"); toast(explain(e), true);
     if (e.code === "nokey" || e.code === "badkey") openSettings();
@@ -1024,7 +1046,7 @@ function updateStatus(){
   else setStatus(t ? "● Escuchando — habla cuando quieras" : "● Escuchando — habla la otra persona primero o elige su idioma", "on");
 }
 function stopLive(){
-  L.active = false; clearInterval(L.statusT);
+  L.active = false; clearInterval(L.statusT); clearInterval(T.micT);
   Object.values(L.sessions).forEach(se => { commit(se); closeSession(se); }); L.sessions = {};
   try { L.node && L.node.disconnect(); } catch {} L.node = null;
   if (L.stream){ L.stream.getTracks().forEach(t => t.stop()); L.stream = null; }
