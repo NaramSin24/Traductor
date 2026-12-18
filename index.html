@@ -125,7 +125,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
 
 <header class="top">
   <div class="row between">
-    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v10</small></h1>
+    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v11</small></h1>
     <div class="row gap">
       <button id="btnTts" class="chip on">🔊 Voz</button>
       <button id="btnFace" class="chip">⇅ Cara a cara</button>
@@ -381,8 +381,10 @@ function speakQ(text, code){
     u.lang = bcpFor(code); u.rate = Math.min(1.1, (S.set.rate || 0.95) + 0.1);
     const v = pickVoice(code); if (v) u.voice = v;
     ttsPending++;
-    u.onstart = () => { L.speakUntil = performance.now() + 60000; };
+    const est = Math.min(25000, text.length * 85 + 1500);
+    u.onstart = () => { L.speakUntil = Math.max(L.speakUntil, performance.now() + est); };
     const fin = () => { ttsPending = Math.max(0, ttsPending - 1); if (!ttsPending) L.speakUntil = performance.now() + 400; };
+    L.speakUntil = Math.max(L.speakUntil, performance.now() + est);
     u.onend = fin; u.onerror = fin;
     speechSynthesis.speak(u);
   } catch {}
@@ -482,7 +484,7 @@ async function gemini(parts, schema, opt){
       const gc = { responseMimeType: "application/json", responseSchema: schema };
       if (think) gc.thinkingConfig = { thinkingLevel: thinkLevel(model) };
       let r;
-      const ac = new AbortController(), tmo = setTimeout(() => ac.abort(), opt.fast ? 12000 : 40000);
+      const ac = new AbortController(), tmo = setTimeout(() => ac.abort(), opt.fast ? (opt.timeout || 12000) : 40000);
       try {
         if (opt.diag) opt.diag(model, attempt);
         r = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
@@ -642,7 +644,7 @@ async function run(dir, input){
     }
     if (input.text) task += `\n<texto>${input.text}</texto>`;
     parts.push({ text: task });
-    const r = await gemini(parts, SCHEMA_TR);
+    const r = await gemini(parts, SCHEMA_TR, { fast: true, timeout: input.audio ? 20000 : 12000 });
     if (r.quality === "none" || !String(r.translation || "").trim()){ toast("No se ha entendido nada. Repite o acércate al micrófono."); $("dirLabel").textContent = "Listo para traducir"; return; }
     show(dir, r, target, input);
   } catch (e){
@@ -717,7 +719,7 @@ async function prepare(){
   if (!missing.length) return;
   S.busy = true; loading(true, "Preparando frases…");
   try {
-    const r = await gemini([{ text: `Traduce al idioma «${t.name}» cada frase del array JSON (están en español). Devuelve {"translations":[...]} con el mismo orden y la misma longitud, sin añadir nada más.\n<texto>${JSON.stringify(missing)}</texto>` }], SCHEMA_BATCH);
+    const r = await gemini([{ text: `Traduce al idioma «${t.name}» cada frase del array JSON (están en español). Devuelve {"translations":[...]} con el mismo orden y la misma longitud, sin añadir nada más.\n<texto>${JSON.stringify(missing)}</texto>` }], SCHEMA_BATCH, { fast: true, timeout: 30000 });
     if (!Array.isArray(r.translations) || r.translations.length !== missing.length) throw new E("empty");
     const code = t.code || "";
     missing.forEach((p, i) => { S.cache[ckey(t, p)] = { t: String(r.translations[i]).trim(), b: "", c: code || baseCode(t.name) }; });
@@ -924,6 +926,8 @@ function wavFromFloat(f32){
   return new Blob([b], { type: "audio/wav" });
 }
 function turnChunk(samples){
+  if (ttsPending && performance.now() > L.speakUntil){ ttsPending = 0; }   // seguro: si iOS no avisa del final, no quedarse sordo
+  if (ttsPending && !(("speechSynthesis" in window) && speechSynthesis.speaking) && performance.now() > L.speakUntil - 1500){ ttsPending = 0; L.speakUntil = performance.now(); }
   if (performance.now() < L.speakUntil && !S.set.phones){ T.speaking = false; T.buf = []; T.pre = []; T.silence = 0; T.voiced = 0; return; }
   let e = 0; for (let i = 0; i < samples.length; i++) e += samples[i] * samples[i];
   const rms = Math.sqrt(e / samples.length), thr = Math.max(0.015, T.floor * 3);
