@@ -125,7 +125,7 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
 
 <header class="top">
   <div class="row between">
-    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v12</small></h1>
+    <h1>Traductor <small style="font-size:11px;font-weight:600;color:var(--mute)">v13</small></h1>
     <div class="row gap">
       <button id="btnTts" class="chip on">🔊 Voz</button>
       <button id="btnFace" class="chip">⇅ Cara a cara</button>
@@ -240,6 +240,19 @@ footer.mics{padding:10px 14px max(env(safe-area-inset-bottom),12px);background:t
       <input id="setKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
     </label>
     <p class="hint">Se guarda solo en este móvil. Se obtiene en aistudio.google.com/apikey. No la pegues dentro del código ni la subas a GitHub.</p>
+    <label>Motor de conversación en vivo
+      <select id="setEngine"><option value="azure">Azure (si hay clave de Azure)</option><option value="gemini">Gemini</option></select>
+    </label>
+    <label>Clave de Azure Speech
+      <input id="setAzKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave 1 de tu recurso Speech">
+    </label>
+    <label>Región de Azure
+      <input id="setAzRegion" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="westeurope">
+    </label>
+    <label>Idiomas probables (códigos, para el modo automático)
+      <input id="setAzCands" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ar,ro,uk">
+    </label>
+    <div class="row" style="margin:4px 0 10px"><button id="btnAzTest" style="flex:1">Probar Azure</button></div>
     <label>Modelo para frases y texto (vacío = automático)
       <input id="setModel" autocapitalize="off" spellcheck="false" placeholder="automático">
     </label>
@@ -317,7 +330,7 @@ const DEFAULT_PHRASES = [
 const DEFAULT_SETTINGS = {
   apiKey: "", model: "", liveModel: "gemini-3.5-live-translate-preview",
   context: "Contexto: atención al público en Valencia (España). Tono educado, claro y directo.",
-  rate: 0.95, incoming: false, awake: true, back: false, phones: false, voiceApple: true, turns: true
+  rate: 0.95, incoming: false, awake: true, back: false, phones: false, voiceApple: true, turns: true, engine: "azure", azKey: "", azRegion: "westeurope", azCands: "ar,ro,uk"
 };
 const oldSet = LS.get("tt_settings_v2", {});
 const S = {
@@ -515,6 +528,10 @@ async function gemini(parts, schema, opt){
 }
 function explain(e){
   switch (e.code){
+    case "azkey": return "La clave de Azure no es válida o la región no coincide. Revisa clave y región en Ajustes.";
+    case "azsdk": return "No se pudo cargar el motor de Azure. Comprueba la conexión.";
+    case "azlang": return "Azure no tiene ese idioma. Cambia el motor a Gemini en Ajustes.";
+    case "azhttp": return "Azure ha devuelto un error" + (e.message && e.message !== "azhttp" ? " (" + e.message + ")" : "") + ".";
     case "nokey": return "Falta la clave de API. Pégala en Ajustes (⚙︎).";
     case "badkey": return "La clave de API no es válida o no tiene permiso. Revísala en Ajustes.";
     case "network": return "Sin conexión. Las frases ya preparadas siguen funcionando.";
@@ -916,7 +933,7 @@ function sendChunk(samples){
    (texto + idioma en una sola llamada) y la lee con la voz del iPhone.
    ===================================================================== */
 const T = { speaking: false, buf: [], pre: [], silence: 0, voiced: 0, floor: 0.01, queue: [], busy: false };
-const useTurns = () => S.set.turns !== false;
+const useTurns = () => S.set.turns !== false || useAzure();
 function wavFromFloat(f32){
   const n = f32.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
   const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
@@ -946,7 +963,7 @@ function turnChunk(samples){
     const ok = T.voiced >= 3, all = T.buf; T.speaking = false; T.buf = []; T.silence = 0; T.voiced = 0;
     if (ok){
       const len = all.reduce((a, c) => a + c.length, 0), f = new Float32Array(len); let o = 0; for (const c of all){ f.set(c, o); o += c.length; }
-      T.queue.push(wavFromFloat(f)); turnStatus("⏳ Traduciendo…"); drainTurns();
+      T.queue.push({ f, blob: wavFromFloat(f) }); turnStatus("⏳ Traduciendo…"); drainTurns();
     } else turnStatus("● Escuchando — habla cuando quieras");
   }
 }
@@ -982,8 +999,14 @@ function turnBubble(mine, es, fo){
   p.textContent = es; sd.textContent = fo ? "🌐 " + fo : ""; el.append(p, sd); $("chat").appendChild(el); scrollChat();
   $("faceMy").textContent = es; $("faceOt").textContent = fo; $("faceBadge").textContent = S.conv ? S.conv.name : "Otra persona";
 }
-async function doTurn(blob){
-  const t0 = performance.now(), tg = getTarget();
+async function doTurn(item){
+  const t0 = performance.now();
+  if (useAzure()){
+    turnStatus("⏳ Traduciendo… (Azure)");
+    try { await doTurnAzure(item, t0); } catch (e){ turnStatus("✖ " + explain(e)); toast(explain(e), true); }
+    return;
+  }
+  const blob = item.blob, tg = getTarget();
   const known = tg ? `El idioma de la otra persona es «${tg.name}»${tg.code ? ` (código ${tg.code})` : ""}.` : "El idioma de la otra persona aún no se conoce.";
   const task = `TAREA: el audio es una frase en una conversación entre un agente que habla español y otra persona. ${known} ` +
     `Detecta qué idioma se habla. Si es español: tradúcelo al idioma de la otra persona (si no se conoce, deja translation vacío). ` +
@@ -1011,10 +1034,127 @@ async function doTurn(blob){
   } catch (e){ turnStatus("✖ " + explain(e)); toast(explain(e), true); if (e.code === "nokey" || e.code === "badkey") openSettings(); }
 }
 
+
+/* =====================================================================
+   MOTOR AZURE: Speech Translation (voz → texto traducido, con detección
+   de idioma) y voces neuronales de Azure para hablar.
+   ===================================================================== */
+const SDK_URL = "https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@1.53.0/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js";
+const AZ_LOC = { ar:["ar-MA","ar-EG"], ro:["ro-RO"], uk:["uk-UA"], en:["en-GB"], fr:["fr-FR"], zh:["zh-CN"], ru:["ru-RU"], ca:["ca-ES"], pt:["pt-PT"], it:["it-IT"], de:["de-DE"], bg:["bg-BG"], pl:["pl-PL"], ur:["ur-IN"], hi:["hi-IN"], bn:["bn-BD"], tr:["tr-TR"], fa:["fa-IR"], sq:["sq-AL"], nl:["nl-NL"], ja:["ja-JP"], ko:["ko-KR"], es:["es-ES"] };
+const azTgt = c => ({ zh: "zh-Hans", pt: "pt-pt" }[baseCode(c)] || baseCode(c));
+const useAzure = () => !!(S.set.azKey || "").trim() && S.set.engine !== "gemini";
+let azLoading = null;
+function loadAz(){
+  if (window.SpeechSDK) return Promise.resolve();
+  if (azLoading) return azLoading;
+  azLoading = new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = SDK_URL; sc.onload = ok; sc.onerror = () => { azLoading = null; ko(new E("azsdk")); }; document.head.appendChild(sc); });
+  return azLoading;
+}
+const azKey = () => (S.set.azKey || "").trim(), azReg = () => (S.set.azRegion || "westeurope").trim().toLowerCase();
+async function azVoices(){
+  const c = LS.get("tt_azvoices", null);
+  if (c && c.reg === azReg() && Date.now() - c.t < 6048e5 && c.list) return c.list;
+  const r = await fetch(`https://${azReg()}.tts.speech.microsoft.com/cognitiveservices/voices/list`, { headers: { "Ocp-Apim-Subscription-Key": azKey() } });
+  if (r.status === 401 || r.status === 403) throw new E("azkey");
+  if (!r.ok) throw new E("azhttp", String(r.status));
+  const list = (await r.json()).filter(v => /Neural/i.test(v.VoiceType || "Neural")).map(v => [v.ShortName, v.Locale]);
+  LS.set("tt_azvoices", { reg: azReg(), t: Date.now(), list }); return list;
+}
+async function azVoiceFor(locale){
+  const list = await azVoices(), base = baseCode(locale);
+  const exact = list.filter(v => v[1].toLowerCase() === locale.toLowerCase());
+  const same = list.filter(v => baseCode(v[1]) === base);
+  const pick = (exact.length ? exact : same)[0]; return pick ? pick[0] : null;
+}
+/* Voz en cola con audio de Azure, reproducido por nuestro propio contexto de audio */
+let azChain = Promise.resolve();
+function azSpeak(text, locale){
+  text = (text || "").trim(); if (!text) return;
+  T.wasSpeaking = true; L.speakUntil = Math.max(L.speakUntil, performance.now() + Math.min(25000, text.length * 85 + 2500));
+  azChain = azChain.then(async () => {
+    try {
+      await loadAz(); const voice = await azVoiceFor(locale);
+      if (!voice) throw new Error("sin voz");
+      const cfg = SpeechSDK.SpeechConfig.fromSubscription(azKey(), azReg());
+      cfg.speechSynthesisVoiceName = voice; cfg.speechSynthesisOutputFormat = SpeechSDK.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;
+      const syn = new SpeechSDK.SpeechSynthesizer(cfg, null);
+      const res = await new Promise((ok, ko) => syn.speakTextAsync(text, ok, ko)); syn.close();
+      if (res.reason !== SpeechSDK.ResultReason.SynthesizingAudioCompleted || !res.audioData || !res.audioData.byteLength) throw new Error("sin audio");
+      if (!L.ctx) throw new Error("sin contexto");
+      if (L.ctx.state !== "running") { try { await L.ctx.resume(); } catch {} }
+      const buf = await new Promise((ok, ko) => { const p = L.ctx.decodeAudioData(res.audioData.slice(0), ok, ko); if (p && p.then) p.then(ok, ko); });
+      await new Promise(done => {
+        const src = L.ctx.createBufferSource(); src.buffer = buf; src.connect(L.ctx.destination);
+        L.speakUntil = Math.max(L.speakUntil, performance.now() + buf.duration * 1000 + 500);
+        src.onended = () => { L.speakUntil = performance.now() + 400; done(); }; src.start();
+        setTimeout(done, buf.duration * 1000 + 1500);
+      });
+    } catch { speakQ(text, locale); }          // si Azure no puede hablar, voz del iPhone
+  });
+}
+function azCandidates(tg){
+  let bases;
+  if (tg && tg.code) bases = [baseCode(tg.code)];
+  else { bases = String(S.set.azCands || "ar,ro,uk").split(/[,\s]+/).map(baseCode).filter(Boolean); if (S.conv && S.conv.code && !bases.includes(S.conv.code)) bases.unshift(S.conv.code); }
+  bases = bases.filter(b => AZ_LOC[b] && b !== "es");
+  const locales = ["es-ES"], single = !!(tg && tg.code);   // idioma elegido: todos sus dialectos; automático: uno por idioma
+  for (const b of bases){ for (const l of (single ? AZ_LOC[b] : [AZ_LOC[b][0]])) if (locales.length < 4) locales.push(l); }
+  return { bases, locales };
+}
+async function azRecognize(f32, tg){
+  await loadAz();
+  const { bases, locales } = azCandidates(tg);
+  if (!bases.length) throw new E("azlang");
+  const cfg = SpeechSDK.SpeechTranslationConfig.fromEndpoint(new URL(`wss://${azReg()}.stt.speech.microsoft.com/speech/universal/v2`), azKey());
+  cfg.addTargetLanguage("es"); for (const b of bases) cfg.addTargetLanguage(azTgt(b));
+  const i16 = new Int16Array(f32.length); for (let i = 0; i < f32.length; i++){ const v = Math.max(-1, Math.min(1, f32[i])); i16[i] = v < 0 ? v * 32768 : v * 32767; }
+  const push = SpeechSDK.AudioInputStream.createPushStream(SpeechSDK.AudioStreamFormat.getWaveFormatPCM(16000, 16, 1));
+  push.write(i16.buffer); push.close();
+  const auto = SpeechSDK.AutoDetectSourceLanguageConfig.fromLanguages(locales);
+  const rec = SpeechSDK.TranslationRecognizer.FromConfig(cfg, auto, SpeechSDK.AudioConfig.fromStreamInput(push));
+  try {
+    const res = await new Promise((ok, ko) => { const to = setTimeout(() => ko(new E("busy")), 15000); rec.recognizeOnceAsync(r => { clearTimeout(to); ok(r); }, e => { clearTimeout(to); ko(new Error(String(e))); }); });
+    if (res.reason === SpeechSDK.ResultReason.Canceled){
+      const d = SpeechSDK.CancellationDetails.fromResult(res), m = String(d.errorDetails || "");
+      if (/401|403|Authentication|Forbidden|key/i.test(m)) throw new E("azkey");
+      if (/429|quota|Too many/i.test(m)) throw new E("quota");
+      throw new E("azhttp", m.slice(0, 120));
+    }
+    if (res.reason !== SpeechSDK.ResultReason.TranslatedSpeech || !String(res.text || "").trim()) return null;
+    const det = SpeechSDK.AutoDetectSourceLanguageResult.fromResult(res).language || "";
+    const tr = {}; for (const l of (res.translations.languages || [])) tr[l.toLowerCase()] = res.translations.get(l);
+    return { text: res.text.trim(), lang: det, tr };
+  } finally { try { rec.close(); } catch {} }
+}
+async function doTurnAzure(item, t0){
+  const tg = getTarget();
+  const r = await azRecognize(item.f, tg);
+  if (!r) return;
+  const src = baseCode(r.lang || "es");
+  if (src === "es"){
+    const tb = tg && tg.code ? baseCode(tg.code) : (S.conv && S.conv.code);
+    if (!tb){ toast("Aún no sé el idioma de la otra persona: que hable primero o elígelo arriba.", true); return; }
+    const out = r.tr[azTgt(tb).toLowerCase()]; if (!out) return;
+    turnBubble(true, r.text, out); azSpeak(out, (AZ_LOC[tb] || [tb])[0]);
+  } else {
+    if ($("langSel").value === "auto") setConversation(src, langName(src), true);
+    const out = r.tr["es"]; if (!out) return;
+    turnBubble(false, out, r.text); azSpeak(out, "es-ES");
+  }
+  turnStatus("✔ Traducido en " + ((performance.now() - t0) / 1000).toFixed(1) + " s · Azure");
+}
+$("btnAzTest").onclick = async () => {
+  readSettings(); LS.set(K_SET, S.set);
+  if (!azKey()){ toast("Pega primero la clave de Azure.", true); return; }
+  try { LS.del("tt_azvoices"); const l = await azVoices(); toast("✔ Azure funciona (" + l.length + " voces)."); }
+  catch (e){ toast(explain(e), true); }
+};
+
 async function startLive(){
   if (L.active){ stopLive(); return; }
+  if (useAzure()) loadAz().catch(() => {});
   if (S.rec) stopRec(false);
-  if (!(S.set.apiKey || "").trim()){ openSettings(); toast("Pega primero tu clave de API de Gemini.", true); return; }
+  if (useAzure() ? !azKey() : !(S.set.apiKey || "").trim()){ openSettings(); toast(useAzure() ? "Pega primero la clave de Azure." : "Pega primero tu clave de API de Gemini.", true); return; }
   if (!navigator.mediaDevices?.getUserMedia){ toast("Este navegador no puede usar el micrófono.", true); return; }
   unlockTTS();
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -1060,18 +1200,19 @@ function openSettings(){
   $("setKey").value = S.set.apiKey; $("setModel").value = S.set.model; $("setLiveModel").value = S.set.liveModel; $("setCtx").value = S.set.context;
   $("setRate").value = S.set.rate; $("rateVal").textContent = S.set.rate;
   $("setPhones").checked = !!S.set.phones; $("setBack").checked = !!S.set.back;
-  $("setIncoming").checked = !!S.set.incoming; $("setAwake").checked = !!S.set.awake; $("setVoiceApple").checked = S.set.voiceApple !== false; $("setTurns").checked = S.set.turns !== false;
+  $("setIncoming").checked = !!S.set.incoming; $("setAwake").checked = !!S.set.awake; $("setVoiceApple").checked = S.set.voiceApple !== false; $("setTurns").checked = S.set.turns !== false; $("setEngine").value = S.set.engine || "azure"; $("setAzKey").value = S.set.azKey || ""; $("setAzRegion").value = S.set.azRegion || "westeurope"; $("setAzCands").value = S.set.azCands || "ar,ro,uk";
   $("settings").classList.remove("hidden");
 }
 function readSettings(){
   S.set = { apiKey: $("setKey").value.trim(), model: $("setModel").value.trim(), liveModel: $("setLiveModel").value.trim() || DEFAULT_SETTINGS.liveModel,
     context: $("setCtx").value.trim(), rate: parseFloat($("setRate").value) || 0.95,
-    phones: $("setPhones").checked, back: $("setBack").checked, incoming: $("setIncoming").checked, awake: $("setAwake").checked, voiceApple: $("setVoiceApple").checked, turns: $("setTurns").checked };
+    phones: $("setPhones").checked, back: $("setBack").checked, incoming: $("setIncoming").checked, awake: $("setAwake").checked, voiceApple: $("setVoiceApple").checked, turns: $("setTurns").checked,
+    engine: $("setEngine").value, azKey: $("setAzKey").value.trim(), azRegion: $("setAzRegion").value.trim() || "westeurope", azCands: $("setAzCands").value.trim() || "ar,ro,uk" };
 }
 $("setRate").oninput = () => $("rateVal").textContent = $("setRate").value;
 /* Autoguardado: la clave y los ajustes se guardan al escribir y al cerrar, aunque no se pulse «Guardar» */
 function autoSave(){ readSettings(); LS.set(K_SET, S.set); }
-["setKey","setModel","setLiveModel","setCtx","setRate","setPhones","setBack","setIncoming","setAwake","setVoiceApple","setTurns"].forEach(id => { const el = $(id); el.addEventListener("input", autoSave); el.addEventListener("change", autoSave); });
+["setKey","setModel","setLiveModel","setCtx","setRate","setPhones","setBack","setIncoming","setAwake","setVoiceApple","setTurns","setEngine","setAzKey","setAzRegion","setAzCands"].forEach(id => { const el = $(id); el.addEventListener("input", autoSave); el.addEventListener("change", autoSave); });
 $("setClose").onclick = () => { autoSave(); $("settings").classList.add("hidden"); };
 $("setSave").onclick = () => { readSettings(); LS.set(K_SET, S.set); LS.del(K_MODEL); $("settings").classList.add("hidden"); toast("Ajustes guardados."); wake(); };
 $("setTest").onclick = async () => {
@@ -1142,7 +1283,7 @@ if ("serviceWorker" in navigator){
   navigator.serviceWorker.register("sw.js").then(r => { try { r.update(); } catch {} }).catch(() => {});
 }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
-if (!S.set.apiKey) setTimeout(() => toast("Para empezar, abre ⚙︎ y pega tu clave de API de Gemini."), 600);
+if (!S.set.apiKey && !S.set.azKey) setTimeout(() => toast("Para empezar, abre ⚙︎ y pega tu clave de API de Gemini."), 600);
 })();
 </script>
 </body>
